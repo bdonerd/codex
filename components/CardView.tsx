@@ -6,9 +6,9 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { type Speeds, segMs } from '../lib/clock';
 import {
   type Damage, type Slice, byRate, damage, enteredLines, fmt, ge, inp, isSummon,
-  labelPresets, mainInput, mergeFus, presetInput, reachLines, reqChips, routeChips, timeFus, timed,
+  labelPresets, mainInput, mergeFus, presetInput, reachLines, readable, reqChips, routeChips, timeFus, timed,
 } from '../lib/present';
-import type { CardRec, PresetRec } from '../lib/view';
+import type { CardRec, PresetRec, TimelineRec } from '../lib/view';
 import { Assumed, Chip, Chips, Fold, InputView, Sub } from './bits';
 import DetailsTimeline from './DetailsTimeline';
 import { EntrySkillsView, FollowupBlocks } from './Followups';
@@ -117,33 +117,75 @@ function Presets({ D, ps, dmg, sp, main }: { D: Slice; ps: PresetRec[]; dmg: Map
   );
 }
 
-function NoDamage({ D, id, c, sp }: { D: Slice; id: string; c: CardRec; sp: Speeds }) {
+/** one cast of a card with no damage of its own, shown like a preset:
+ * its input, free to act and whole cast; opened, its exits grouped by the
+ * moment they open (timed from the cast start) and its Details */
+function CastRow({ D, t, sp, label }: { D: Slice; t: TimelineRec; sp: Speeds; label: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const [dt, setDt] = useState(false);
   const cool = new Set(D.cool);
+  const total = segMs(D.clock, t.segs, sp);
+  const free = t.free ? timeFus(D, cool, [t.free], null, sp)[0] : null;
   return (
-    <div className="mt-2 flex flex-col gap-2">
-      {isSummon(c) && <div className="text-xs text-warn">{c.gap || 'deals damage through a summon: needs value'}</div>}
-      {(c.timelines || []).map((t, i) => {
-        const total = segMs(D.clock, t.segs, sp);
-        const ex = mergeFus(D, timeFus(D, cool, t.ex, null, sp));
-        const free = t.free ? timeFus(D, cool, [t.free], null, sp)[0] : null;
-        return (
-          <div className="rounded-[10px] border px-2.5 py-2" key={`${id}#${i}`}>
-            <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-              <span>{t.in ? <InputView x={inp(t.in, D.idName)} /> : 'no input'}</span>
-              <span className="text-[13px] leading-tight" title={`whole cast ${fmt(total, 1)} ms`}>
-                <b className="block text-[15px] tabular-nums">{free ? fmt(free.t, 1) + ' ms' : '–'}</b>
-                <span className="text-[11px] text-muted-foreground">{free ? 'free to act' : 'no exit into a skill'}</span>
-              </span>
-            </div>
-            {ex.length > 0 && (
-              <Fold className="mt-2" summary={<><b>Exits</b> <span className="text-[13px] text-muted-foreground">timed from the cast start</span></>}>
-                <div className="px-1.5 pb-1.5"><FollowupBlocks D={D} fus={ex} q="" dm={null} fromStart /></div>
-              </Fold>
+    <Collapsible open={open} onOpenChange={setOpen} className="overflow-hidden rounded-[10px] border">
+      <CollapsibleTrigger className="group grid w-full cursor-pointer grid-cols-2 items-center gap-x-4 gap-y-1 px-2.5 py-2 text-left hover:bg-muted data-[state=open]:bg-muted min-[561px]:grid-cols-[minmax(0,1fr)_auto_auto]">
+        <span className="col-span-2 min-w-0 min-[561px]:col-span-1">
+          <span className="flex items-start gap-1.5">
+            <ChevronRight aria-hidden className="mt-[3px] size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-90" />
+            <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{label}</span>
+          </span>
+        </span>
+        <Stat v={free && free.t != null ? `${fmt(free.t, 1)} ms` : '–'} label={free ? 'free to act' : 'no exit into a skill'} />
+        <Stat v={`${fmt(total, 1)} ms`} label="whole cast" />
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        {open && (
+          <div className="flex flex-col gap-2 border-t bg-background p-2.5">
+            {t.ex.length > 0 && (
+              <Input
+                type="search" placeholder="Filter exits" aria-label="Filter exits" value={q}
+                onChange={(e) => setQ(e.target.value)} className="h-8 bg-card"
+              />
             )}
+            <FollowupBlocks D={D} fus={mergeFus(D, timeFus(D, cool, t.ex, null, sp))} q={q} dm={null} fromStart />
+            <Fold summary={<b>Details</b>} onOpenChange={setDt}>
+              <div className="px-2 pb-2">{dt && <DetailsTimeline D={D} cast={{ segs: t.segs, ex: t.ex }} sp={sp} />}</div>
+            </Fold>
           </div>
-        );
-      })}
+        )}
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
+/** a distinct label per cast: its input; where two share it, its first action; then a number */
+function castLabels(D: Slice, ts: TimelineRec[]): string[] {
+  const base = ts.map((t) => (t.in ? inp(t.in, D.idName).plain : 'no input'));
+  const count = (xs: string[]) => xs.reduce((m, x) => m.set(x, (m.get(x) || 0) + 1), new Map<string, number>());
+  const c1 = count(base);
+  const step = base.map((x, i) => (c1.get(x)! > 1 && ts[i].segs.length ? `${x} · from ${readable(ts[i].segs[0][0])}` : x));
+  const seen = new Map<string, number>();
+  return step.map((x) => {
+    const n = (seen.get(x) || 0) + 1;
+    seen.set(x, n);
+    return n > 1 ? `${x} #${n}` : x;
+  });
+}
+
+function NoDamage({ D, id, c, sp }: { D: Slice; id: string; c: CardRec; sp: Speeds }) {
+  const ts = c.timelines || [];
+  const labels = castLabels(D, ts);
+  return (
+    <div className="mt-2 flex flex-col gap-1.5">
+      {isSummon(c) && <div className="text-xs text-warn">{c.gap || 'deals damage through a summon: needs value'}</div>}
       <EntrySkillsView D={D} lists={[c.access]} />
+      {ts.map((t, i) => (
+        <CastRow
+          key={`${id}#${i}`} D={D} t={t} sp={sp}
+          label={t.in && labels[i] === inp(t.in, D.idName).plain ? <InputView x={inp(t.in, D.idName)} /> : labels[i]}
+        />
+      ))}
     </div>
   );
 }

@@ -1,8 +1,8 @@
 {
  "$schema": "http://json-schema.org/draft-07/schema#",
- "$id": "bdo-skill-export/0.5.7",
+ "$id": "bdo-skill-export/0.5.8",
  "title": "BdoExport",
- "description": "The website's data export, schema 0.5.7. Three documents per game build: one ClassExport per class (and spec), the Manifest, and the Golden vectors. docs/export-format.md is the prose companion (ids, grades, changelog).",
+ "description": "The website's data export, schema 0.5.8. Three documents per game build: one ClassExport per class (and spec), the Manifest, and the Golden vectors. docs/export-format.md is the prose companion (ids, grades, changelog).",
  "anyOf": [
   {
    "$ref": "#/definitions/ClassExport"
@@ -1616,7 +1616,7 @@
    "properties": {
     "schema": {
      "type": "string",
-     "const": "0.5.7"
+     "const": "0.5.8"
     },
     "build": {
      "type": "string",
@@ -1788,7 +1788,7 @@
    "properties": {
     "schema": {
      "type": "string",
-     "const": "0.5.7"
+     "const": "0.5.8"
     },
     "build": {
      "type": "string"
@@ -1902,7 +1902,7 @@
    "properties": {
     "schema": {
      "type": "string",
-     "const": "0.5.7"
+     "const": "0.5.8"
     },
     "build": {
      "type": "string"
@@ -2714,7 +2714,7 @@
    }
   },
   "Exit": {
-   "description": "An exit of a no-damage card’s timeline, measured from the CAST START at the earliest frame it opens",
+   "description": "An exit of a no-damage card's timeline, measured from the CAST START at the earliest frame it opens; 0.5.8: the same shape as a preset follow-up (opens_f, route, ultimate, shadow; true_cancel false and cancel null — no final hit), under the first-passing order",
    "type": "object",
    "additionalProperties": false,
    "required": [
@@ -2728,7 +2728,13 @@
     "ms_100",
     "cards",
     "no_card",
-    "raw_row"
+    "raw_row",
+    "opens_f",
+    "true_cancel",
+    "cancel",
+    "ultimate",
+    "route",
+    "shadow"
    ],
    "properties": {
     "group": {
@@ -2818,6 +2824,60 @@
       "null"
      ],
      "description": "the engine row (group) the exit is on — not for display"
+    },
+    "opens_f": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "the clip frame of `at` the exit itself opens at (before clamping to the final hit)"
+    },
+    "true_cancel": {
+     "type": "boolean",
+     "description": "the exit opens before the final hit (the page’s \"true cancel\" tag)"
+    },
+    "cancel": {
+     "anyOf": [
+      {
+       "type": "null"
+      },
+      {
+       "$ref": "#/definitions/Cancel"
+      }
+     ]
+    },
+    "ultimate": {
+     "anyOf": [
+      {
+       "type": "null"
+      },
+      {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "id",
+        "name"
+       ],
+       "properties": {
+        "id": {
+         "type": "integer"
+        },
+        "name": {
+         "type": [
+          "string",
+          "null"
+         ]
+        }
+       }
+      }
+     ],
+     "description": "entered through a route-only Ultimate (its command opens this route into the base card) 0.5.7: set only for a real Ultimate (route kind `ultimate`); see `route`."
+    },
+    "route": {
+     "$ref": "#/definitions/Route"
+    },
+    "shadow": {
+     "$ref": "#/definitions/Shadow"
     }
    }
   },
@@ -3182,7 +3242,7 @@
    ]
   },
   "Shadow": {
-   "description": "0.5.7: SHADOWED — another exit of the same action accepts this input and opens earlier, so pressing or holding early takes it (reference case, measured in game 2026-10-06: Prime: Abyssal Flame's shot -> Shift + E plays the fast Imminent Doom only when pressed late). `kind` early: a press at or after this exit's opening takes this exit; covered: an earlier row is still open at the follow-up's moment. Inferred.",
+   "description": "0.5.8 (user, 2026-10-06): the first-passing order. after_close: an EARLIER exit accepting the same input (same keys or a subset) was open at the follow-up's natural moment; the follow-up is moved to the frame that exit closes (measured reference: during Prime: Black Wave, S + F plays the Finale, not Prime: Darkness Released). route_alt: the earlier exit is the same play without this route; kept at its time, it plays only where the plain version cannot be entered. early: a competing exit wins where this one is not open yet (measured reference: Abyssal Flame's shot -> Shift + E plays the fast Imminent Doom only when pressed late). Inferred.",
    "anyOf": [
     {
      "type": "null"
@@ -3194,6 +3254,7 @@
       "to",
       "cards",
       "opens_f",
+      "closes_f",
       "kind",
       "text"
      ],
@@ -3216,12 +3277,20 @@
        "type": "string",
        "enum": [
         "early",
-        "covered"
+        "after_close",
+        "route_alt"
        ]
       },
       "text": {
        "type": "string",
        "description": "the player's words, frame-free"
+      },
+      "closes_f": {
+       "type": [
+        "number",
+        "null"
+       ],
+       "description": "after_close / route_alt: the inclusive upper frame of the earlier exit's window (null: no window); early: null"
       }
      }
     }

@@ -406,12 +406,20 @@ export interface EntryItem {
     ult: 'only' | 'also' | null;
     /** a named route-only skill ('Succession: …') it enters by: only by it, or also plainly */
     route: { name: string; only: boolean } | null;
-    /** shadowed: press late (the texts) */
-    late: string[];
+    /** its shadows (kind, text) */
+    late: Shadow[];
   }[];
-  /** every shadow text of its entering exits */
-  late: string[];
+  /** every shadow of its entering exits */
+  late: Shadow[];
 }
+export interface Shadow {
+  k: string;
+  t: string;
+}
+
+/** a shadow's badge: an earlier exit takes the input ("press late"), or
+ * the plain version of the same play comes first */
+export const shadowLabel = (k: string) => (k === 'route_alt' ? 'only without the plain version' : 'press late');
 export interface EntrySkills {
   head: string;
   cmd: boolean;
@@ -425,25 +433,26 @@ export function entrySkills(D: Pick<Slice, 'access' | 'cards' | 'skills'>, lists
   const hot = L.some((e) => e.k === 'hotbar');
   const src = new Map<string, {
     name: string; card?: string; own: boolean; all: boolean; acts: Map<string, Set<string>>;
-    rn: Record<string, string>; late: Map<string, Set<string>>; lateAll: Set<string>;
+    rn: Record<string, string>; late: Map<string, Map<string, Shadow>>; lateAll: Map<string, Shadow>;
   }>();
   for (const e of L) {
     if (e.k !== 'from_skill') continue;
     const isCard = Boolean(e.card && D.cards[e.card]);
     const name = isCard ? cardName(D, e.card as string) : e.name || skillName(D, e.sk ?? null);
     if (!src.has(name)) {
-      src.set(name, { name, card: isCard ? e.card : undefined, own: Boolean(e.own), all: false, acts: new Map(), rn: {}, late: new Map(), lateAll: new Set() });
+      src.set(name, { name, card: isCard ? e.card : undefined, own: Boolean(e.own), all: false, acts: new Map(), rn: {}, late: new Map(), lateAll: new Map() });
     }
     const x = src.get(name)!;
     if (e.all === true) x.all = true;
     if (e.own) x.own = true;
     Object.assign(x.rn, e.rn || {});
     for (const sh of e.sh || []) {
-      x.lateAll.add(sh.t);
+      const one = { k: sh.k, t: sh.t };
+      x.lateAll.set(`${sh.k}|${sh.t}`, one);
       if (sh.a) {
         const k = readable(sh.a);
-        if (!x.late.has(k)) x.late.set(k, new Set());
-        x.late.get(k)!.add(sh.t);
+        if (!x.late.has(k)) x.late.set(k, new Map());
+        x.late.get(k)!.set(`${sh.k}|${sh.t}`, one);
       }
     }
     for (const a of e.acts || []) {
@@ -467,9 +476,9 @@ export function entrySkills(D: Pick<Slice, 'access' | 'cards' | 'skills'>, lists
         acts: [...x.acts.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([label, r]) => ({
           label, ult: ultOnly(r) ? ('only' as const) : r.has('ultimate') ? ('also' as const) : null,
           route: rname && r.has('skill') ? { name: rname, only: skillOnly(r) } : null,
-          late: [...(x.late.get(label) || [])],
+          late: [...(x.late.get(label)?.values() || [])],
         })),
-        late: [...x.lateAll],
+        late: [...x.lateAll.values()],
       };
     });
   const head = [src.size ? String(src.size) : '', cmd ? 'skill command' : '', hot ? 'Hotbar' : ''].filter(Boolean).join(' · ') || (idle ? '' : 'unknown');

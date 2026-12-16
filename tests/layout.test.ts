@@ -9,7 +9,7 @@ import {
   cardData, cardIds, cardPayload, classSpecs, listData, loadView, specSeg, specShared, slugsOf,
 } from '../lib/data';
 import type { ClassExport } from '../lib/export-types';
-import { routeChips, routeName } from '../lib/present';
+import { routeChips, routeName, shadowLabel } from '../lib/present';
 import { TIERS, rankCards, tierOf } from '../lib/rank';
 import { slim } from '../lib/view';
 
@@ -153,7 +153,20 @@ describe('shadowed exits ("press late")', () => {
     expect(fuCount(doc)).toBeGreaterThan(0);
     expect(shown).toBe(fuCount(doc));
   });
-  it('places every access-entry shadow on an Entry Skills entry, or counts it by name', () => {
+  it('labels each kind: "press late", or "only without the plain version"', () => {
+    expect(shadowLabel('early')).toBe('press late');
+    expect(shadowLabel('after_close')).toBe('press late');
+    expect(shadowLabel('route_alt')).toBe('only without the plain version');
+  });
+  it('meets only the kinds it labels in the data', () => {
+    const kinds = new Set<string>();
+    const v = slim(doc, undefined, {});
+    for (const p of v.presets) for (const f of p.fu) if (f.sw) kinds.add(f.sw.k);
+    for (const c of Object.values(v.cards)) for (const t of c.timelines || []) for (const f of [...t.ex, t.free]) if (f && f.sw) kinds.add(f.sw.k);
+    for (const l of Object.values(v.access)) for (const e of l) for (const x of e.sh || []) kinds.add(x.k);
+    expect([...kinds].filter((k) => !['early', 'after_close', 'route_alt'].includes(k))).toEqual([]);
+  });
+  it('places every access-entry shadow on an Entry Skills entry', () => {
     const drops: Record<string, number> = {};
     const v = slim(doc, undefined, drops);
     const placed = new Set<string>();
@@ -162,7 +175,8 @@ describe('shadowed exits ("press late")', () => {
     for (const l of Object.values(doc.access_lists)) for (const e of l as unknown as Raw[]) if (e.shadow) raw.add((e.shadow as { text: string }).text);
     const missing = [...raw].filter((t) => !placed.has(t));
     expect(raw.size).toBeGreaterThan(0);
-    expect(missing.length).toBeLessThanOrEqual(drops['shadow: on an entry whose card Entry Skills do not list'] || 0);
+    expect(missing).toEqual([]);
+    expect(Object.keys(drops).filter((k) => k.startsWith('shadow:'))).toEqual([]);
   });
   it('shows none when the export has none', () => {
     const t = structuredClone(doc) as unknown as { presets: { followups?: Raw[] }[]; access_lists: Record<string, Raw[]> };

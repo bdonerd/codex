@@ -55,7 +55,7 @@ export interface FuRec {
   sw?: ShadowRec;
 }
 
-/** A shadowed exit: k 'early' / 'covered', t the plain-words text. */
+/** A shadowed exit: k its kind ('early', 'after_close', 'route_alt'), t the plain-words text. */
 export interface ShadowRec {
   k: string;
   t: string;
@@ -388,8 +388,6 @@ export const KNOWN_DROPS = [
   'access entry: loop (Entry Skills cover it)',
   'action: no clock rate (its paths show untimed)',
   'gate: no plain words after the dash',
-  // the same shadow shows on the follow-up row in the source card's section
-  'shadow: on an entry whose card Entry Skills do not list',
 ] as const;
 const SHOWN_ACCESS = new Set(['press', 'command', 'skill_request', 'from_skill', 'hotbar']);
 const DROPPED_ACCESS = new Set(['other_skill', 'own_skill', 'loop']);

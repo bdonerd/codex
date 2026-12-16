@@ -5,18 +5,27 @@ import {
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
-import { type Slice, damage, fmt, fuName, groupNumbers, skillName, timed } from '../lib/present';
-import type { PresetRec } from '../lib/view';
+import {
+  type Slice, damage, fmt, fuName, groupNumbers, mergeFus, skillName, timeFus, timed,
+} from '../lib/present';
+import type { FuRec, PresetRec } from '../lib/view';
+import type { Seg } from '../lib/clock';
 
 /** The Details of a preset: a timeline of its actions (with the part
  * after the final hit muted), exit windows, numbered hits and numbered
- * follow-up groups, running to the last follow-up; then the action list. */
-export default function DetailsTimeline({ D, p, sp }: { D: Slice; p: PresetRec; sp: Speeds }) {
-  const pre = timelineOf(D.clock, p.segs, sp);
-  const tl = timelineOf(D.clock, longSegs(D.clock, p.segs, p.fu.map((f) => D.segs[f.sg]), sp), sp);
+ * follow-up groups, running to the last follow-up; then the action list.
+ * For a cast with no damage (`cast`): no hits and no final hit; its exits
+ * are timed from the cast start. */
+export default function DetailsTimeline({ D, p, cast, sp }: {
+  D: Slice; p?: PresetRec; cast?: { segs: Seg[]; ex: FuRec[] }; sp: Speeds;
+}) {
+  const segs = cast ? cast.segs : (p as PresetRec).segs;
+  const fuList = cast ? cast.ex : (p as PresetRec).fu;
+  const pre = timelineOf(D.clock, segs, sp);
+  const tl = timelineOf(D.clock, longSegs(D.clock, segs, fuList.map((f) => D.segs[f.sg]), sp), sp);
   if (!pre || !tl) return <div className="mt-1.5 text-[13px] text-muted-foreground">This path cannot be timed.</div>;
   const finalT = pre.total;
-  const fus = timed(D, p, damage(p, D.lines), sp).fus;
+  const fus = cast ? mergeFus(D, timeFus(D, new Set(D.cool), cast.ex, null, sp)) : timed(D, p as PresetRec, damage(p as PresetRec, D.lines), sp).fus;
   const num = groupNumbers(fus);
   const groups = [...num.entries()].map(([k, n]) => {
     const fs = fus.filter((f) => f.t != null && f.t.toFixed(1) === k);
@@ -78,7 +87,7 @@ export default function DetailsTimeline({ D, p, sp }: { D: Slice; p: PresetRec; 
 
   const hits: React.ReactNode[] = [];
   let hn = 0;
-  for (const gr of p.groups) {
+  for (const gr of cast ? [] : (p as PresetRec).groups) {
     for (const [ls, cond, f] of gr.ticks) {
       hn++;
       if (f == null) continue;
@@ -139,10 +148,10 @@ export default function DetailsTimeline({ D, p, sp }: { D: Slice; p: PresetRec; 
   // the action list: the preset's segments, then the tail after the final hit
   const tail: [string, number, number][] = [];
   tl.segs.forEach((g, i) => {
-    const ps = p.segs[i];
+    const ps = segs[i];
     if (ps && ps[0] === g.a && ps[1] === g.f0) {
       if (g.f1 > ps[2]) tail.push([g.a, ps[2], g.f1]);
-    } else if (i >= p.segs.length) tail.push([g.a, g.f0, g.f1]);
+    } else if (i >= segs.length) tail.push([g.a, g.f0, g.f1]);
   });
   const sw = (cls: string, label: string) => (
     <span className="inline-flex items-center gap-1.5"><i aria-hidden className={'inline-block ' + cls} />{label}</span>
@@ -153,12 +162,16 @@ export default function DetailsTimeline({ D, p, sp }: { D: Slice; p: PresetRec; 
     <>
       <div className="my-1.5 max-w-full overflow-x-auto rounded-lg border bg-card">
         <svg className="block" width={W} height={H} viewBox={`0 0 ${W} ${H}`} xmlns="http://www.w3.org/2000/svg" role="img" aria-label="timeline of the cast">
-          {lane(Y.act + 15, 'Actions')}{lane(Y.win + 8, 'Windows')}{lane(Y.hit + 4, 'Hits')}{lane(Y.exit + 4, 'Exits')}
+          {lane(Y.act + 15, 'Actions')}{(!cast || wins.length > 0) && lane(Y.win + 8, 'Windows')}{!cast && lane(Y.hit + 4, 'Hits')}{lane(Y.exit + 4, 'Exits')}
           {acts}
           {wins}
           {hits}
-          <line x1={X(finalT)} x2={X(finalT)} y1={Y.top + 2} y2={Y.exit + 10} stroke="var(--foreground)" strokeDasharray="3,3" opacity={0.7} />
-          <text x={X(finalT) + 3} y={Y.top} fontSize={10} fill="var(--foreground)">{`final hit ${fmt(finalT, 1)} ms`}</text>
+          {!cast && (
+            <>
+              <line x1={X(finalT)} x2={X(finalT)} y1={Y.top + 2} y2={Y.exit + 10} stroke="var(--foreground)" strokeDasharray="3,3" opacity={0.7} />
+              <text x={X(finalT) + 3} y={Y.top} fontSize={10} fill="var(--foreground)">{`final hit ${fmt(finalT, 1)} ms`}</text>
+            </>
+          )}
           {exits}
           <line x1={G} x2={X(total)} y1={Y.axis} y2={Y.axis} stroke="var(--border)" />
           {ticks}
@@ -167,11 +180,11 @@ export default function DetailsTimeline({ D, p, sp }: { D: Slice; p: PresetRec; 
       </div>
       <div className="mt-1 mb-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
         {sw('h-2.5 w-3.5 rounded-[2px] bg-bar opacity-70', 'action')}
-        {sw('h-2.5 w-3.5 rounded-[2px] bg-muted-foreground opacity-35', 'after the final hit')}
-        {sw('h-2.5 w-3.5 rounded-[2px] bg-win opacity-60', 'exit window')}
-        {sw('size-2.5 rounded-full bg-hit', 'hit (numbered)')}
+        {!cast && sw('h-2.5 w-3.5 rounded-[2px] bg-muted-foreground opacity-35', 'after the final hit')}
+        {(!cast || wins.length > 0) && sw('h-2.5 w-3.5 rounded-[2px] bg-win opacity-60', 'exit window')}
+        {!cast && sw('size-2.5 rounded-full bg-hit', 'hit (numbered)')}
         {sw('size-2.5 rounded-full bg-acc', 'follow-up group (numbered as above)')}
-        {sw('h-2.5 w-3.5 rounded-[2px] bg-bad', 'true cancel opening')}
+        {!cast && sw('h-2.5 w-3.5 rounded-[2px] bg-bad', 'true cancel opening')}
       </div>
       <Table className="text-[13px]">
         <TableHeader>
@@ -190,7 +203,7 @@ export default function DetailsTimeline({ D, p, sp }: { D: Slice; p: PresetRec; 
             </TableRow>
           ))}
           <TableRow>
-            <TableCell className="py-1 text-muted-foreground">to the final hit</TableCell>
+            <TableCell className="py-1 text-muted-foreground">{cast ? 'the whole cast' : 'to the final hit'}</TableCell>
             <TableCell className="py-1" />
             <TableCell className={'py-1 ' + rc}><b>{fmt(finalT, 1)} ms</b></TableCell>
           </TableRow>

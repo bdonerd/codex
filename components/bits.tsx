@@ -5,7 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { cn } from '@/lib/utils';
 import {
-  type ChipData, type FuNamePart, type InputWords, type Slice, keyPieces, reqAs,
+  type ChipData, type FuNamePart, type InputWords, type Shadow, type Slice, keyPieces, reqAs, shadowLabel,
 } from '../lib/present';
 
 /** a card's section on its spec page */
@@ -109,11 +109,22 @@ export function Assumed({ text }: { text: string }) {
   );
 }
 
-/** "press late": a shadowed exit (an earlier exit takes the same input);
- * its text shows on hover (title) and on tap / Enter (it toggles) */
-export function LateBadge({ texts }: { texts: string[] }) {
+/** A shadowed exit's badges: "press late" (an earlier exit takes the same
+ * input) or "only without the plain version" (the plain version of the
+ * same play comes first); the export's text shows on hover (title) and on
+ * tap / Enter (it toggles). */
+export function ShadowBadges({ list }: { list: Shadow[] }) {
+  const by = new Map<string, string[]>();
+  for (const x of list) {
+    const l = shadowLabel(x.k);
+    if (!by.has(l)) by.set(l, []);
+    if (!by.get(l)!.includes(x.t)) by.get(l)!.push(x.t);
+  }
+  return <>{[...by].map(([label, texts]) => <ShadowBadge key={label} label={label} texts={texts} />)}</>;
+}
+
+function ShadowBadge({ label, texts }: { label: string; texts: string[] }) {
   const [open, setOpen] = useState(false);
-  if (!texts.length) return null;
   const t = texts.join(' · ');
   return (
     <>
@@ -125,7 +136,7 @@ export function LateBadge({ texts }: { texts: string[] }) {
         onClick={() => setOpen(!open)}
         className="inline-flex cursor-pointer items-center rounded-full bg-warn-bg px-2 py-0.5 align-middle text-xs leading-tight font-medium text-warn underline decoration-dotted underline-offset-2"
       >
-        press late
+        {label}
       </button>
       {open && <span className="mt-0.5 block text-xs font-normal text-foreground [overflow-wrap:anywhere]">{t}</span>}
     </>

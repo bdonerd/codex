@@ -4,7 +4,7 @@ import { useState } from 'react';
 import {
   type Damage, type Slice, type TimedFu, entrySkills, fmt, fmtRate, fuBlocks, fuParts, inp, routeChips, routeName,
 } from '../lib/present';
-import { Chip, Chips, Fold, FuNameView, InputView, LateBadge, ReqAs, Sub, cardHref } from './bits';
+import { Chip, Chips, Fold, FuNameView, InputView, ReqAs, ShadowBadges, Sub, cardHref } from './bits';
 
 function FuLine({ D, f }: { D: Slice; f: TimedFu }) {
   const x = inp(f.i, D.idName);
@@ -15,7 +15,7 @@ function FuLine({ D, f }: { D: Slice; f: TimedFu }) {
       {f.cool && <> <Chip tone="bad">on cooldown</Chip></>}
       {f.un && <> <Chip tone="warn">unresolved</Chip></>}
       {f.tc && <> <Chip tone="tc">true cancel</Chip></>}
-      {f.sw && <LateBadge texts={[f.sw.t]} />}
+      {f.sw && <ShadowBadges list={[f.sw]} />}
       <div className="text-xs text-muted-foreground [overflow-wrap:anywhere]"><InputView x={x} /><ReqAs D={D} x={x} ul={routeName(f.ro, f.ul)} /></div>
     </div>
   );
@@ -84,7 +84,7 @@ function EntryItem({ D, x }: { D: Slice; x: ReturnType<typeof entrySkills>['item
       {a.ult === 'only' && <> <Chip tone="acc">Ultimate</Chip></>}
       {a.ult === 'also' && <> <Chip tone="acc">also via Ultimate</Chip></>}
       {a.route && !x.allRoute && <> <Chip tone="acc">{a.route.only ? a.route.name : `also via ${a.route.name}`}</Chip></>}
-      <LateBadge texts={a.late} />
+      <ShadowBadges list={a.late} />
     </li>
   ));
   return (
@@ -103,7 +103,7 @@ function EntryItem({ D, x }: { D: Slice; x: ReturnType<typeof entrySkills>['item
           <b>{href ? <a href={href} className="text-foreground">{x.name}</a> : x.name}</b>
           {x.allUlt && <> <Chip tone="acc">Ultimate</Chip></>}
           {x.allRoute && <> <Chip tone="acc">{x.allRoute}</Chip></>}
-          <LateBadge texts={x.late} />
+          <ShadowBadges list={x.late} />
         </span>
       </div>
       {open && (
