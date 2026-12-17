@@ -140,7 +140,13 @@ describe('the route chips on the data (sorceress succession)', () => {
 });
 
 describe('shadowed exits ("press late")', () => {
-  const cs = classSpecs()[0];
+  // the fixture: the first class/spec whose export carries an access-entry shadow (the first in name order need not:
+  // agent awakening on build 20261216 has none)
+  const hasShadow = (c: { dir: string; file: string }) => {
+    const d = JSON.parse(readFileSync(join(c.dir, c.file), 'utf8')) as { access_lists?: Record<string, { shadow?: unknown }[]> };
+    return Object.values(d.access_lists || {}).some((l) => l.some((e) => e.shadow));
+  };
+  const cs = classSpecs().find(hasShadow) ?? classSpecs()[0];
   const doc = JSON.parse(readFileSync(join(cs.dir, cs.file), 'utf8')) as ClassExport;
   type Raw = Record<string, unknown> & { shadow?: unknown };
   const fuCount = (d: ClassExport) => d.presets.reduce((n, p) => n + ((p.followups || []) as unknown as Raw[]).filter((f) => f.shadow).length, 0)
